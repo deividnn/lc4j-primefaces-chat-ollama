@@ -11,7 +11,9 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Serviço de aplicação responsável por consultar o catálogo de modelos disponíveis no Ollama (/api/tags).
@@ -35,6 +37,17 @@ public class OllamaCatalogService {
      * @throws Exception Em caso de falha de rede, timeout ou resposta HTTP diferente de 200.
      */
     public List<String> listModels(String hostOrIp) throws Exception {
+        return new ArrayList<>(listModelContextLengths(hostOrIp).keySet());
+    }
+
+    /**
+     * Lista os modelos instalados no Ollama mapeados para o tamanho máximo de contexto (context_length).
+     *
+     * @param hostOrIp Endereço IP, hostname ou URL do Ollama.
+     * @return Mapa ordenado (nome do modelo -> context_length em tokens; 0 se indisponível).
+     * @throws Exception Em caso de falha de rede, timeout ou resposta HTTP diferente de 200.
+     */
+    public Map<String, Integer> listModelContextLengths(String hostOrIp) throws Exception {
         String baseUrl = OllamaEndpointConfig.normalizeBaseUrl(hostOrIp);
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(baseUrl + "/api/tags"))
@@ -49,15 +62,53 @@ public class OllamaCatalogService {
 
         JsonNode root = mapper.readTree(response.body());
         JsonNode modelsNode = root.path("models");
-        List<String> names = new ArrayList<>();
+        Map<String, Integer> models = new LinkedHashMap<>();
         if (modelsNode.isArray()) {
             for (JsonNode model : modelsNode) {
                 String name = model.path("name").asText("");
                 if (!name.isBlank()) {
-                    names.add(name);
+                    int ctx = model.path("details").path("context_length").asInt(0);
+                    if (ctx <= 0) {
+                        ctx = fetchContextLengthFromShow(baseUrl, name);
+                    }
+                    models.put(name, ctx);
                 }
             }
         }
-        return names;
+        return models;
+    }
+
+    /**
+     * Fallback para versões do Ollama que não expõem context_length em /api/tags:
+     * consulta POST /api/show e lê o campo *.context_length em model_info.
+     */
+    private int fetchContextLengthFromShow(String baseUrl, String modelName) {
+        try {
+            String body = mapper.writeValueAsString(Map.of("name", modelName));
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(baseUrl + "/api/show"))
+                    .timeout(Duration.ofSeconds(5))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(body))
+                    .build();
+
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() != 200) {
+                return 0;
+            }
+            JsonNode modelInfo = mapper.readTree(response.body()).path("model_info");
+            if (modelInfo.isObject()) {
+                var fields = modelInfo.fields();
+                while (fields.hasNext()) {
+                    var entry = fields.next();
+                    if (entry.getKey().endsWith(".context_length")) {
+                        return entry.getValue().asInt(0);
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            // Mantém 0 caso o servidor não suporte /api/show ou exceda timeout
+        }
+        return 0;
     }
 }

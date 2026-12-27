@@ -19,7 +19,7 @@ public final class OllamaEndpointConfig {
      */
     public static String normalizeBaseUrl(String hostOrUrl) {
         String raw = (hostOrUrl == null || hostOrUrl.isBlank())
-                ? "http://127.0.0.1:11434"
+                ? "http://localhost:11434"
                 : hostOrUrl.trim();
 
         if (!raw.startsWith("http://") && !raw.startsWith("https://")) {

@@ -1,7 +1,0 @@
-C:\Users\deivi\Documents\GitHub\lc4j-primefaces-chat-ollama\lc4j-primefaces-chat-ollama\src\main\java\com\deividnn\lc4jpf\chat\bean\ChatFlowBean.java
-C:\Users\deivi\Documents\GitHub\lc4j-primefaces-chat-ollama\lc4j-primefaces-chat-ollama\src\main\java\com\deividnn\lc4jpf\chat\config\OllamaEndpointConfig.java
-C:\Users\deivi\Documents\GitHub\lc4j-primefaces-chat-ollama\lc4j-primefaces-chat-ollama\src\main\java\com\deividnn\lc4jpf\chat\diagram\FlowDiagramBuilder.java
-C:\Users\deivi\Documents\GitHub\lc4j-primefaces-chat-ollama\lc4j-primefaces-chat-ollama\src\main\java\com\deividnn\lc4jpf\chat\model\ChatMessage.java
-C:\Users\deivi\Documents\GitHub\lc4j-primefaces-chat-ollama\lc4j-primefaces-chat-ollama\src\main\java\com\deividnn\lc4jpf\chat\model\PipelineStage.java
-C:\Users\deivi\Documents\GitHub\lc4j-primefaces-chat-ollama\lc4j-primefaces-chat-ollama\src\main\java\com\deividnn\lc4jpf\chat\service\OllamaCatalogService.java
-C:\Users\deivi\Documents\GitHub\lc4j-primefaces-chat-ollama\lc4j-primefaces-chat-ollama\src\main\java\com\deividnn\lc4jpf\chat\service\OllamaChatStreamService.java
