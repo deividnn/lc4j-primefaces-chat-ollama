@@ -141,3 +141,7 @@ mvn cargo:stop
    - o streaming no chat (com opção de clicar em **Parar** durante a geração);
    - a barra de percentual de **contexto usado vs. restante**;
    - o **FlowChart progressivo** (`1. Prompt` → `2. Memória` → `3. Ollama` → `4. Streaming` → `5. Resposta` → `Tokens & Contexto`).
+
+## Demonstração
+
+![Demonstração do chat em streaming e FlowChart](test.gif)
