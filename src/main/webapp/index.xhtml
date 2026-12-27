@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<!-- Tela inicial: conexão IP Ollama, memória de janela, chat em streaming e FlowChart p:diagram -->
+<html xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:h="jakarta.faces.html"
+      xmlns:f="jakarta.faces.core"
+      xmlns:ui="jakarta.faces.facelets"
+      xmlns:p="primefaces">
+<h:head>
+    <title>lc4j-primefaces-chat-ollama</title>
+    <h:outputStylesheet name="css/chat-flow.css"/>
+</h:head>
+<h:body>
+    <h:form id="chatForm">
+        <p:growl id="msgs" showDetail="true"/>
+
+        <!-- Barra superior: IP do Ollama, seletor de modelo, janela de memória e ações -->
+        <p:panel header="Conexão Ollama (IP/Host) &amp; Memória" styleClass="toolbar-panel">
+            <div class="toolbar-grid">
+                <div>
+                    <p:outputLabel for="ollamaIp" value="IP / URL do Ollama"/>
+                    <p:inputText id="ollamaIp" value="#{chatFlowBean.ollamaHost}"
+                                 placeholder="http://192.168.0.10:11434" style="width:100%"/>
+                </div>
+
+                <div>
+                    <p:outputLabel for="modelSelect" value="Modelo"/>
+                    <p:selectOneMenu id="modelSelect" value="#{chatFlowBean.selectedModel}" style="width:100%">
+                        <p:ajax event="change" update="msgs"/>
+                        <f:selectItems value="#{chatFlowBean.availableModels}" var="m" itemLabel="#{m}" itemValue="#{m}"/>
+                    </p:selectOneMenu>
+                </div>
+
+                <div>
+                    <p:outputLabel for="memorySize" value="Janela (msgs)"/>
+                    <p:spinner id="memorySize" value="#{chatFlowBean.memoryWindowSize}" min="2" max="50" style="width:100%">
+                        <p:ajax event="change" listener="#{chatFlowBean.applyMemoryWindow}" update="msgs"/>
+                    </p:spinner>
+                </div>
+
+                <div class="toolbar-actions">
+                    <p:commandButton value="Carregar Modelos" icon="pi pi-refresh"
+                                     actionListener="#{chatFlowBean.refreshModels}"
+                                     update="modelSelect msgs flowSection"/>
+                    <p:commandButton value="Limpar" icon="pi pi-trash" styleClass="ui-button-secondary"
+                                     actionListener="#{chatFlowBean.clearConversation}"
+                                     update="chatBox flowSection msgs"/>
+                </div>
+            </div>
+        </p:panel>
+
+        <!-- Painel de conversação em streaming -->
+        <p:panel id="chatSection" header="Chat em Streaming (LangChain4j + Java 25)" styleClass="chat-panel">
+            <h:panelGroup id="chatBox" layout="block" styleClass="chat-transcript">
+                <ui:repeat value="#{chatFlowBean.transcript}" var="msg">
+                    <div class="msg-row #{msg.role()}">
+                        <div class="msg-role">#{msg.role()}</div>
+                        <div class="msg-body">#{msg.content()}</div>
+                    </div>
+                </ui:repeat>
+            </h:panelGroup>
+
+            <div class="prompt-row">
+                <p:inputTextarea id="promptBox" value="#{chatFlowBean.promptInput}" rows="2"
+                                 placeholder="Digite sua mensagem..." style="flex:1"/>
+                <p:commandButton value="Enviar" icon="pi pi-send"
+                                 disabled="#{chatFlowBean.streaming}"
+                                 actionListener="#{chatFlowBean.sendPrompt}"
+                                 update="chatBox flowSection msgs promptBox"/>
+            </div>
+        </p:panel>
+
+        <!-- Atualização periódica via AJAX para tokens de streaming e estado do diagrama -->
+        <p:poll interval="1" listener="#{chatFlowBean.pollState}"
+                update="chatBox flowSection"
+                autoStart="true"/>
+
+        <!-- Fluxograma FlowChart exibindo cada etapa da requisição até a resposta -->
+        <p:panel id="flowSection" header="Fluxo da Requisição (FlowChart) — Etapa: #{chatFlowBean.stageLabel} | #{chatFlowBean.elapsedMs} ms">
+            <h:panelGroup rendered="#{not empty chatFlowBean.lastError}" layout="block" styleClass="error-banner">
+                #{chatFlowBean.lastError}
+            </h:panelGroup>
+            <p:diagram id="flowDiagram" value="#{chatFlowBean.diagramModel}" styleClass="flow-canvas"/>
+        </p:panel>
+    </h:form>
+</h:body>
+</html>

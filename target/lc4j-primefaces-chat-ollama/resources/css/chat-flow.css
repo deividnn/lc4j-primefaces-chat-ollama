@@ -1,0 +1,18 @@
+/* Estilos visuais do chat em streaming e dos estados do p:diagram (FlowChart) */
+body { font-family: system-ui, -apple-system, sans-serif; margin: 16px; background: #0f172a; color: #e2e8f0; }
+.toolbar-panel, .chat-panel { margin-bottom: 14px; }
+.toolbar-grid { display: grid; grid-template-columns: 2fr 2fr 1fr auto; gap: 12px; align-items: end; }
+.toolbar-actions { display: flex; gap: 8px; }
+.chat-transcript { max-height: 360px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 8px 0; }
+.msg-row { padding: 10px 12px; border-radius: 8px; white-space: pre-wrap; }
+.msg-row.user { background: #1e3a8a; align-self: flex-end; max-width: 80%; }
+.msg-row.assistant { background: #1e293b; border: 1px solid #334155; align-self: flex-start; max-width: 85%; }
+.msg-role { font-size: 0.75rem; opacity: 0.75; margin-bottom: 4px; text-transform: uppercase; }
+.prompt-row { display: flex; gap: 10px; margin-top: 12px; align-items: center; }
+.flow-canvas { height: 220px; width: 100%; background: #f8fafc; border-radius: 8px; }
+.flow-node { width: 155px; height: 52px; line-height: 52px; text-align: center; border-radius: 8px; font-weight: 600; font-size: 0.85rem; border: 2px solid #64748b; }
+.node-idle { background: #e2e8f0; color: #334155; }
+.node-done { background: #dcfce7; border-color: #16a34a; color: #14532d; }
+.node-active { background: #e0f2fe; border-color: #0284c7; color: #0c4a6e; box-shadow: 0 0 0 3px rgba(2,132,199,.25); }
+.node-error { background: #fee2e2; border-color: #dc2626; color: #7f1d1d; }
+.error-banner { background: #7f1d1d; color: #fecaca; padding: 8px 12px; border-radius: 6px; margin-bottom: 10px; }
