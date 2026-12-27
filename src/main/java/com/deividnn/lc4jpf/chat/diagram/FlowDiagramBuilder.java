@@ -29,6 +29,23 @@ public final class FlowDiagramBuilder {
 
     /**
      * Snapshot imutável das métricas exibidas no fluxograma.
+     *
+     * @param activeStage        Etapa atual do pipeline.
+     * @param failed             Indica se ocorreu falha na etapa ativa.
+     * @param elapsedMs          Tempo decorrido ou total da requisição em ms.
+     * @param host               URL/IP do servidor Ollama usado no envio.
+     * @param model              Nome do modelo Ollama usado no envio.
+     * @param availableModels    Total de modelos descobertos no catálogo.
+     * @param modelContextLength Capacidade máxima de contexto do modelo (em tokens).
+     * @param memoryUsed         Quantidade de mensagens atualmente na memória.
+     * @param memoryMax          Limite configurado da janela de memória.
+     * @param promptChars        Quantidade de caracteres do prompt enviado.
+     * @param chunkCount         Quantidade de chunks recebidos no streaming.
+     * @param responseChars      Quantidade de caracteres acumulados na resposta.
+     * @param inputTokens        Tokens de entrada reportados pelo modelo.
+     * @param outputTokens       Tokens de saída reportados pelo modelo.
+     * @param totalTokens        Total de tokens gastos na última resposta.
+     * @param sessionTotalTokens Total acumulado de tokens na sessão.
      */
     public record FlowMetrics(
             PipelineStage activeStage,
@@ -190,6 +207,7 @@ public final class FlowDiagramBuilder {
         return NumberFormat.getIntegerInstance(Locale.of("pt", "BR")).format(value);
     }
 
+    /** Cria um endpoint invisível (BlankEndPoint) ancorado na posição informada. */
     private static EndPoint createEndPoint(EndPointAnchor anchor, boolean source, boolean target) {
         BlankEndPoint ep = new BlankEndPoint(anchor);
         ep.setSource(source);
@@ -197,6 +215,7 @@ public final class FlowDiagramBuilder {
         return ep;
     }
 
+    /** Cria um conector FlowChart estilizado no padrão jsPlumb 2.x (stroke/strokeWidth). */
     private static FlowChartConnector createConnector(String color) {
         FlowChartConnector connector = new FlowChartConnector(14, 2, 6, false);
         connector.setPaintStyle("{ stroke: '" + color + "', strokeWidth: 3 }");
@@ -204,12 +223,14 @@ public final class FlowDiagramBuilder {
         return connector;
     }
 
+    /** Cria uma seta direcional (ArrowOverlay) na extremidade final da conexão. */
     private static ArrowOverlay createArrow(String color) {
         ArrowOverlay arrow = new ArrowOverlay(16, 16, 1, 1);
         arrow.setPaintStyle("fill: '" + color + "', stroke: '" + color + "'");
         return arrow;
     }
 
+    /** Define a cor da aresta entre duas etapas conforme o progresso ou erro atual. */
     private static String resolveEdgeColor(PipelineStage from, PipelineStage to, PipelineStage active, boolean failed) {
         if (failed && (to == active || from == active)) {
             return "#dc2626";
@@ -223,6 +244,7 @@ public final class FlowDiagramBuilder {
         return "#64748b";
     }
 
+    /** Resolve a classe CSS de estado visual (idle, active, done ou error) para um nó. */
     private static String resolveStyleClass(PipelineStage node, PipelineStage active, boolean failed) {
         if (failed && node == active) {
             return "node-error";
@@ -239,6 +261,7 @@ public final class FlowDiagramBuilder {
         return "node-idle";
     }
 
+    /** Resolve o texto da etiqueta (badge) exibida na parte inferior de cada nó. */
     private static String resolveBadge(PipelineStage node, PipelineStage active, boolean failed, String shortHost, int ctxLen) {
         if (node == PipelineStage.CONNECT && ctxLen > 0) {
             return "CTX " + formatNumber(ctxLen);

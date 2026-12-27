@@ -121,11 +121,19 @@ public class ChatFlowBean implements Serializable {
     /** Total de tokens acumulados na sessão atual. */
     private volatile int sessionTotalTokens = 0;
 
-    /** Snapshot imutável dos parâmetros usados no último envio (mantém o FlowChart estável ao trocar seleções). */
+    /** Host/URL do Ollama congelado no momento do último envio para o FlowChart. */
     private volatile String flowHost;
+
+    /** Modelo do Ollama congelado no momento do último envio para o FlowChart. */
     private volatile String flowModel;
+
+    /** Tamanho máximo de contexto (em tokens) do modelo congelado no último envio. */
     private volatile int flowModelContextLength = 0;
+
+    /** Limite da janela de memória congelado no momento do último envio. */
     private volatile int flowMemoryMax = 10;
+
+    /** Quantidade de modelos disponíveis congelada no momento do último envio. */
     private volatile int flowAvailableModels = 0;
 
     /** Modelo do componente PrimeFaces p:diagram. */
@@ -392,34 +400,81 @@ public class ChatFlowBean implements Serializable {
         FacesContext.getCurrentInstance().addMessage(null, new FacesMessage(FacesMessage.SEVERITY_ERROR, msg, null));
     }
 
+    /** Retorna o endereço IP/URL configurado para o servidor Ollama. */
     public String getOllamaHost() { return ollamaHost; }
+
+    /** Define o endereço IP/URL do servidor Ollama. */
     public void setOllamaHost(String ollamaHost) { this.ollamaHost = ollamaHost; }
+
+    /** Retorna a lista de modelos disponíveis carregados do Ollama. */
     public List<String> getAvailableModels() { return availableModels; }
+
+    /** Retorna o nome do modelo atualmente selecionado no dropdown. */
     public String getSelectedModel() { return selectedModel; }
+
+    /** Define o modelo selecionado para os próximos envios (sem alterar o FlowChart atual). */
     public void setSelectedModel(String selectedModel) {
         this.selectedModel = selectedModel;
     }
+
+    /** Retorna o tamanho configurado da janela de memória em número de mensagens. */
     public int getMemoryWindowSize() { return memoryWindowSize; }
+
+    /** Define o tamanho máximo da janela de memória em número de mensagens. */
     public void setMemoryWindowSize(int memoryWindowSize) { this.memoryWindowSize = memoryWindowSize; }
+
+    /** Retorna o texto atual do campo de entrada de prompt. */
     public String getPromptInput() { return promptInput; }
+
+    /** Define o texto do campo de entrada de prompt. */
     public void setPromptInput(String promptInput) { this.promptInput = promptInput; }
+
+    /** Retorna o histórico visual thread-safe das mensagens exibidas no chat. */
     public List<ChatMessage> getTranscript() { return transcript; }
+
+    /** Indica se existe uma geração em streaming ativa no momento. */
     public boolean isStreaming() { return streaming.get(); }
+
+    /** Indica se o fluxograma está em estado ocioso (nenhuma execução ativa ou recente). */
     public boolean isFlowIdle() { return currentStage.get() == PipelineStage.IDLE; }
+
+    /** Retorna o rótulo legível da etapa atual do pipeline. */
     public String getStageLabel() { return currentStage.get().label(); }
+
+    /** Retorna o tempo decorrido ou final da última requisição em milissegundos. */
     public long getElapsedMs() { return elapsedMs; }
+
+    /** Retorna a quantidade de chunks recebidos no streaming atual ou mais recente. */
     public int getChunkCount() { return chunkCount.get(); }
+
+    /** Retorna a quantidade de mensagens atualmente armazenadas na memória de conversação. */
     public int getMemoryUsedCount() { return chatMemory == null ? 0 : chatMemory.messages().size(); }
+
+    /** Retorna a capacidade máxima de contexto (em tokens) do modelo selecionado no dropdown. */
     public int getSelectedModelContextLength() { return selectedModel == null ? 0 : modelContextLengths.getOrDefault(selectedModel, 0); }
+
+    /** Retorna a capacidade máxima de contexto (em tokens) do modelo congelado no FlowChart. */
     public int getFlowContextTotal() { return flowModel != null ? flowModelContextLength : getSelectedModelContextLength(); }
+
+    /** Retorna a quantidade de tokens gastos na última resposta. */
     public int getFlowContextUsed() { return lastTotalTokens; }
+
+    /** Retorna a quantidade de tokens restantes na janela de contexto do modelo. */
     public int getFlowContextRemaining() { return Math.max(0, getFlowContextTotal() - lastTotalTokens); }
+
+    /** Retorna o contexto total formatado com unidade (ex.: "131.072 tok"). */
     public String getFlowContextTotalLabel() {
         int total = getFlowContextTotal();
         return total > 0 ? FlowDiagramBuilder.formatNumber(total) + " tok" : "N/D";
     }
+
+    /** Retorna a quantidade de tokens usados formatada com unidade. */
     public String getFlowContextUsedLabel() { return FlowDiagramBuilder.formatNumber(getFlowContextUsed()) + " tok"; }
+
+    /** Retorna a quantidade de tokens restantes formatada com unidade. */
     public String getFlowContextRemainingLabel() { return FlowDiagramBuilder.formatNumber(getFlowContextRemaining()) + " tok"; }
+
+    /** Retorna o percentual de contexto usado no formato decimal CSS (ponto como separador). */
     public String getFlowContextUsedPercentCss() {
         int total = getFlowContextTotal();
         if (total <= 0 || lastTotalTokens <= 0) {
@@ -428,6 +483,8 @@ public class ChatFlowBean implements Serializable {
         double pct = Math.min(100.0, (lastTotalTokens * 100.0) / total);
         return String.format(java.util.Locale.US, "%.2f", pct);
     }
+
+    /** Retorna o percentual de contexto usado formatado em pt-BR (ex.: "0,22%"). */
     public String getFlowContextUsedPercentLabel() {
         int total = getFlowContextTotal();
         if (total <= 0) {
@@ -436,6 +493,8 @@ public class ChatFlowBean implements Serializable {
         double pct = Math.min(100.0, (lastTotalTokens * 100.0) / total);
         return String.format(java.util.Locale.of("pt", "BR"), "%.2f%%", pct);
     }
+
+    /** Retorna o percentual de contexto restante formatado em pt-BR (ex.: "99,78%"). */
     public String getFlowContextRemainingPercentLabel() {
         int total = getFlowContextTotal();
         if (total <= 0) {
@@ -444,9 +503,13 @@ public class ChatFlowBean implements Serializable {
         double pct = Math.max(0.0, 100.0 - Math.min(100.0, (lastTotalTokens * 100.0) / total));
         return String.format(java.util.Locale.of("pt", "BR"), "%.2f%%", pct);
     }
+
+    /** Retorna o nome do modelo exibido na barra de contexto (priorizando o snapshot congelado). */
     public String getFlowModelLabel() {
         return flowModel != null ? flowModel : (selectedModel != null ? selectedModel : "Nenhum");
     }
+
+    /** Retorna o rótulo do contexto máximo do modelo exibido no cabeçalho do FlowChart. */
     public String getSelectedModelContextLabel() {
         int ctx = getFlowContextTotal();
         return ctx > 0 ? FlowDiagramBuilder.formatNumber(ctx) + " tok" : "N/D";
@@ -462,10 +525,22 @@ public class ChatFlowBean implements Serializable {
                 ? modelName + " (ctx: " + FlowDiagramBuilder.formatNumber(ctx) + " tok)"
                 : modelName;
     }
+
+    /** Retorna os tokens de entrada (prompt + memória) da última resposta. */
     public int getLastInputTokens() { return lastInputTokens; }
+
+    /** Retorna os tokens de saída gerados na última resposta. */
     public int getLastOutputTokens() { return lastOutputTokens; }
+
+    /** Retorna o total de tokens (entrada + saída) da última resposta. */
     public int getLastTotalTokens() { return lastTotalTokens; }
+
+    /** Retorna o total acumulado de tokens gastos durante a sessão atual. */
     public int getSessionTotalTokens() { return sessionTotalTokens; }
+
+    /** Retorna a mensagem de erro mais recente, se houver. */
     public String getLastError() { return lastError; }
+
+    /** Retorna o modelo do componente PrimeFaces p:diagram para renderização do FlowChart. */
     public DefaultDiagramModel getDiagramModel() { return diagramModel; }
 }
