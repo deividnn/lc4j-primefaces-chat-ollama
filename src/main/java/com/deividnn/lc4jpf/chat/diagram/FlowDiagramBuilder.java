@@ -1,5 +1,6 @@
 package com.deividnn.lc4jpf.chat.diagram;
 
+import com.deividnn.lc4jpf.chat.model.ContextUsageMetrics;
 import com.deividnn.lc4jpf.chat.model.FlowNodeData;
 import com.deividnn.lc4jpf.chat.model.PipelineStage;
 import org.primefaces.model.diagram.Connection;
@@ -12,17 +13,33 @@ import org.primefaces.model.diagram.endpoint.EndPointAnchor;
 import org.primefaces.model.diagram.overlay.ArrowOverlay;
 import org.primefaces.model.diagram.overlay.LabelOverlay;
 
-import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
 /**
- * Construtor dinâmico e progressivo do modelo visual p:diagram (FlowChart) do PrimeFaces 16:
+ * Construtor dinâmico e progressivo do modelo visual {@code p:diagram} (FlowChart) do PrimeFaces 16:
  * renderiza apenas as caixas já alcançadas na execução, com setas direcionais (jsPlumb 2.x),
  * métricas ao vivo (tokens gastos e contexto do modelo) e nós arrastáveis.
  */
 public final class FlowDiagramBuilder {
+
+    /** Cor de aresta/seta para etapas concluídas. */
+    static final String COLOR_DONE = "#16a34a";
+
+    /** Cor de aresta/seta para a etapa atualmente em execução. */
+    static final String COLOR_ACTIVE = "#0284c7";
+
+    /** Cor de aresta/seta para etapa interrompida pelo usuário. */
+    static final String COLOR_CANCELLED = "#d97706";
+
+    /** Cor de aresta/seta para etapa com erro. */
+    static final String COLOR_ERROR = "#dc2626";
+
+    /** Cor padrão de aresta/seta inativa ou sem tokens contabilizados. */
+    static final String COLOR_IDLE = "#64748b";
+
+    private static final List<String> EDGE_LABELS = List.of("1→2", "2→3", "3→4", "4→5");
 
     /** Construtor privado para classe utilitária. */
     private FlowDiagramBuilder() {}
@@ -77,53 +94,47 @@ public final class FlowDiagramBuilder {
         DefaultDiagramModel model = new DefaultDiagramModel();
         model.setMaxConnections(-1);
         model.setConnectionsDetachable(false);
-        model.setDefaultConnector(createConnector("#64748b"));
+        model.setDefaultConnector(createConnector(COLOR_IDLE));
 
-        if (m.activeStage() == null || m.activeStage() == PipelineStage.IDLE) {
+        if (m == null || m.activeStage() == null || m.activeStage().stepOrder() <= 0) {
             return model;
         }
 
-        String shortHost = (m.host() == null || m.host().isBlank())
-                ? "localhost:11434"
-                : m.host().replaceFirst("^https?://", "");
         String activeModel = (m.model() == null || m.model().isBlank()) ? "nenhum modelo" : m.model();
-        String elapsedFmt = m.elapsedMs() >= 1000
-                ? String.format(Locale.US, "%.1fs", m.elapsedMs() / 1000.0)
-                : m.elapsedMs() + " ms";
+        String elapsedFmt = formatElapsed(m.elapsedMs());
         String ctxFmt = formatNumber(m.modelContextLength());
 
         String promptDetail = m.promptChars() > 0 ? m.promptChars() + " caracteres" : "Enviando...";
         String memoryDetail = m.memoryUsed() + " / " + m.memoryMax() + " msgs";
-        String ollamaDetail = activeModel;
         String streamDetail = m.chunkCount() > 0
                 ? m.chunkCount() + " chunks · " + elapsedFmt
                 : "Conectando stream...";
         String responseDetail = m.totalTokens() > 0
                 ? formatNumber(m.totalTokens()) + " tok (" + m.inputTokens() + " in / " + m.outputTokens() + " out)"
                 : m.responseChars() + " chars · " + elapsedFmt;
+        String responseIcon = m.activeStage() == PipelineStage.CANCELLED ? "pi-stop-circle" : "pi-check-circle";
 
         record NodeSpec(PipelineStage stage, String x, String y, String title, String detail, String icon) {}
 
         List<NodeSpec> allSpecs = List.of(
                 new NodeSpec(PipelineStage.INPUT,     "16px",  "22px", "1. Prompt",    promptDetail,   "pi-comment"),
                 new NodeSpec(PipelineStage.MEMORY,    "256px", "22px", "2. Memória",   memoryDetail,   "pi-history"),
-                new NodeSpec(PipelineStage.CONNECT,   "496px", "22px", "3. Ollama",    ollamaDetail,   "pi-server"),
+                new NodeSpec(PipelineStage.CONNECT,   "496px", "22px", "3. Ollama",    activeModel,    "pi-server"),
                 new NodeSpec(PipelineStage.STREAMING, "736px", "22px", "4. Streaming", streamDetail,   "pi-bolt"),
-                new NodeSpec(PipelineStage.COMPLETE,  "976px", "22px", "5. Resposta",  responseDetail, "pi-check-circle")
+                new NodeSpec(PipelineStage.COMPLETE,  "976px", "22px", "5. Resposta",  responseDetail, responseIcon)
         );
 
-        // Filtra apenas os nós já alcançados até a etapa atual
+        // Filtra apenas os nós já alcançados até a etapa atual usando stepOrder explícito
         List<NodeSpec> visibleSpecs = allSpecs.stream()
-                .filter(s -> s.stage().ordinal() <= m.activeStage().ordinal())
+                .filter(s -> s.stage().isReachedBy(m.activeStage()))
                 .toList();
 
         List<Element> visibleElements = new ArrayList<>(visibleSpecs.size());
-        Element completeElement = null;
+        Element terminalResponseElement = null;
 
-        for (int i = 0; i < visibleSpecs.size(); i++) {
-            NodeSpec s = visibleSpecs.get(i);
+        for (NodeSpec s : visibleSpecs) {
             String stateClass = resolveStyleClass(s.stage(), m.activeStage(), m.failed());
-            String badge = resolveBadge(s.stage(), m.activeStage(), m.failed(), shortHost, m.modelContextLength());
+            String badge = resolveBadge(s.stage(), m.activeStage(), m.failed(), m.modelContextLength());
 
             Element el = new Element(new FlowNodeData(s.title(), s.detail(), badge, s.icon()), s.x(), s.y());
             el.setId(s.stage().name());
@@ -136,7 +147,7 @@ public final class FlowDiagramBuilder {
 
             if (s.stage() == PipelineStage.COMPLETE) {
                 el.addEndPoint(createEndPoint(EndPointAnchor.BOTTOM, true, false));
-                completeElement = el;
+                terminalResponseElement = el;
             }
 
             model.addElement(el);
@@ -144,7 +155,6 @@ public final class FlowDiagramBuilder {
         }
 
         // Conexões horizontais apenas entre as caixas já exibidas
-        List<String> edgeLabels = List.of("1→2", "2→3", "3→4", "4→5");
         for (int i = 0; i < visibleElements.size() - 1; i++) {
             PipelineStage fromStage = visibleSpecs.get(i).stage();
             PipelineStage toStage = visibleSpecs.get(i + 1).stage();
@@ -155,25 +165,32 @@ public final class FlowDiagramBuilder {
                     createConnector(edgeColor)
             );
             conn.getOverlays().add(createArrow(edgeColor));
-            conn.getOverlays().add(new LabelOverlay(edgeLabels.get(i), "flow-edge-label", 0.42));
+            conn.getOverlays().add(new LabelOverlay(EDGE_LABELS.get(i), "flow-edge-label", 0.42));
             model.connect(conn);
         }
 
-        // Ramo final: Tokens & Contexto aparece quando o fluxo chega em 5. Resposta
-        if (completeElement != null) {
-            boolean hasTokens = m.totalTokens() > 0 || m.sessionTotalTokens() > 0;
-            int spentForContext = m.totalTokens() > 0 ? m.totalTokens() : m.sessionTotalTokens();
+        // Ramo final: Tokens & Contexto aparece quando o fluxo chega em 5. Resposta (concluído ou interrompido)
+        if (terminalResponseElement != null) {
+            boolean hasTurnTokens = m.totalTokens() > 0;
             String tokenDetail;
             String tokenBadge;
             if (m.modelContextLength() > 0) {
-                double pct = (spentForContext * 100.0) / m.modelContextLength();
-                tokenDetail = formatNumber(spentForContext) + " / " + ctxFmt + " tok";
-                tokenBadge = hasTokens
-                        ? String.format(Locale.US, "%.2f%% CTX · ACUM %s", pct, formatNumber(m.sessionTotalTokens()))
-                        : "SUPORTA " + ctxFmt + " TOK";
+                ContextUsageMetrics ctxMetrics = new ContextUsageMetrics(m.modelContextLength(), m.totalTokens());
+                tokenDetail = formatNumber(m.totalTokens()) + " / " + ctxFmt + " tok";
+                if (hasTurnTokens) {
+                    tokenBadge = ctxMetrics.usedPercentLabel() + " CTX · ACUM " + formatNumber(m.sessionTotalTokens());
+                } else if (m.sessionTotalTokens() > 0) {
+                    tokenBadge = "SEM TOKENS · ACUM " + formatNumber(m.sessionTotalTokens());
+                } else {
+                    tokenBadge = "SUPORTA " + ctxFmt + " TOK";
+                }
             } else {
-                tokenDetail = formatNumber(spentForContext) + " tok gastos";
-                tokenBadge = "ACUM. " + formatNumber(m.sessionTotalTokens()) + " TOK";
+                tokenDetail = hasTurnTokens
+                        ? formatNumber(m.totalTokens()) + " tok (ctx N/D)"
+                        : "Sem métrica de tokens";
+                tokenBadge = m.sessionTotalTokens() > 0
+                        ? "CTX N/D · ACUM " + formatNumber(m.sessionTotalTokens())
+                        : "CTX N/D";
             }
 
             Element tokensNode = new Element(
@@ -183,14 +200,14 @@ public final class FlowDiagramBuilder {
             );
             tokensNode.setId("TOKENS");
             tokensNode.setDraggable(true);
-            tokensNode.setStyleClass("flow-node " + (hasTokens ? "node-done" : "node-idle"));
+            tokensNode.setStyleClass("flow-node " + (hasTurnTokens ? "node-done" : "node-idle"));
             EndPoint tokensTarget = createEndPoint(EndPointAnchor.TOP, false, true);
             tokensNode.addEndPoint(tokensTarget);
             model.addElement(tokensNode);
 
-            String tokensColor = hasTokens ? "#16a34a" : "#64748b";
+            String tokensColor = hasTurnTokens ? COLOR_DONE : COLOR_IDLE;
             Connection tokensConn = new Connection(
-                    completeElement.getEndPoints().get(2),
+                    terminalResponseElement.getEndPoints().get(2),
                     tokensTarget,
                     createConnector(tokensColor)
             );
@@ -202,9 +219,22 @@ public final class FlowDiagramBuilder {
         return model;
     }
 
-    /** Formata números inteiros com separador de milhar (ex.: 131.072). */
+    /**
+     * Formata números inteiros com separador de milhar no padrão {@code pt-BR} (ex.: {@code 131.072}).
+     *
+     * @param value Valor inteiro a formatar.
+     * @return Número formatado.
+     */
     public static String formatNumber(int value) {
-        return NumberFormat.getIntegerInstance(Locale.of("pt", "BR")).format(value);
+        return ContextUsageMetrics.formatNumber(value);
+    }
+
+    /** Formata o tempo decorrido em milissegundos ({@code < 1s}) ou segundos com 1 casa decimal. */
+    static String formatElapsed(long elapsedMs) {
+        long safe = Math.max(0L, elapsedMs);
+        return safe >= 1000
+                ? String.format(Locale.US, "%.1fs", safe / 1000.0)
+                : safe + " ms";
     }
 
     /** Cria um endpoint invisível (BlankEndPoint) ancorado na posição informada. */
@@ -219,7 +249,7 @@ public final class FlowDiagramBuilder {
     private static FlowChartConnector createConnector(String color) {
         FlowChartConnector connector = new FlowChartConnector(14, 2, 6, false);
         connector.setPaintStyle("{ stroke: '" + color + "', strokeWidth: 3 }");
-        connector.setHoverPaintStyle("{ stroke: '#0284c7', strokeWidth: 4 }");
+        connector.setHoverPaintStyle("{ stroke: '" + COLOR_ACTIVE + "', strokeWidth: 4 }");
         return connector;
     }
 
@@ -230,24 +260,30 @@ public final class FlowDiagramBuilder {
         return arrow;
     }
 
-    /** Define a cor da aresta entre duas etapas conforme o progresso ou erro atual. */
+    /** Define a cor da aresta entre duas etapas conforme o progresso, cancelamento ou erro atual. */
     private static String resolveEdgeColor(PipelineStage from, PipelineStage to, PipelineStage active, boolean failed) {
         if (failed && (to == active || from == active)) {
-            return "#dc2626";
+            return COLOR_ERROR;
         }
-        if (active == PipelineStage.COMPLETE || to.ordinal() < active.ordinal()) {
-            return "#16a34a";
+        if (active == PipelineStage.CANCELLED) {
+            return to == PipelineStage.COMPLETE ? COLOR_CANCELLED : COLOR_DONE;
+        }
+        if (active == PipelineStage.COMPLETE || to.stepOrder() < active.stepOrder()) {
+            return COLOR_DONE;
         }
         if (to == active) {
-            return "#0284c7";
+            return COLOR_ACTIVE;
         }
-        return "#64748b";
+        return COLOR_IDLE;
     }
 
-    /** Resolve a classe CSS de estado visual (idle, active, done ou error) para um nó. */
+    /** Resolve a classe CSS de estado visual (idle, active, done, cancelled ou error) para um nó. */
     private static String resolveStyleClass(PipelineStage node, PipelineStage active, boolean failed) {
         if (failed && node == active) {
             return "node-error";
+        }
+        if (active == PipelineStage.CANCELLED) {
+            return node == PipelineStage.COMPLETE ? "node-cancelled" : "node-done";
         }
         if (active == PipelineStage.COMPLETE) {
             return "node-done";
@@ -255,19 +291,22 @@ public final class FlowDiagramBuilder {
         if (node == active) {
             return "node-active";
         }
-        if (node.ordinal() < active.ordinal()) {
+        if (node.stepOrder() < active.stepOrder()) {
             return "node-done";
         }
         return "node-idle";
     }
 
     /** Resolve o texto da etiqueta (badge) exibida na parte inferior de cada nó. */
-    private static String resolveBadge(PipelineStage node, PipelineStage active, boolean failed, String shortHost, int ctxLen) {
+    private static String resolveBadge(PipelineStage node, PipelineStage active, boolean failed, int ctxLen) {
+        if (failed && node == active) {
+            return "ERRO";
+        }
         if (node == PipelineStage.CONNECT && ctxLen > 0) {
             return "CTX " + formatNumber(ctxLen);
         }
-        if (failed && node == active) {
-            return "ERRO";
+        if (active == PipelineStage.CANCELLED) {
+            return node == PipelineStage.COMPLETE ? "INTERROMPIDO" : "OK";
         }
         if (active == PipelineStage.COMPLETE) {
             return node == PipelineStage.COMPLETE ? "CONCLUÍDO" : "OK";
@@ -275,7 +314,7 @@ public final class FlowDiagramBuilder {
         if (node == active) {
             return node == PipelineStage.STREAMING ? "AO VIVO" : "ATIVO";
         }
-        if (node.ordinal() < active.ordinal()) {
+        if (node.stepOrder() < active.stepOrder()) {
             return "OK";
         }
         return "FILA";

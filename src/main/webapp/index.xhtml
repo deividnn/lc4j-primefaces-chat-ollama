@@ -16,6 +16,15 @@
                 box.scrollTop = box.scrollHeight;
             }
         }
+        function handlePromptKeydown(event) {
+            if ((event.ctrlKey || event.metaKey) &amp;&amp; event.key === 'Enter') {
+                event.preventDefault();
+                var sendBtn = document.getElementById('chatForm:sendBtn');
+                if (sendBtn &amp;&amp; !sendBtn.disabled) {
+                    sendBtn.click();
+                }
+            }
+        }
     </script>
 </h:head>
 <h:body>
@@ -58,15 +67,21 @@
 
                     <div class="field-group">
                         <p:outputLabel for="memorySize" value="Janela (msgs)"/>
-                        <p:spinner id="memorySize" value="#{chatFlowBean.memoryWindowSize}" min="2" max="50" style="width:100%">
-                            <p:ajax event="change" listener="#{chatFlowBean.applyMemoryWindow}" update="msgs"/>
+                        <p:spinner id="memorySize" value="#{chatFlowBean.memoryWindowSize}" min="2" max="50"
+                                   required="true"
+                                   requiredMessage="Informe o tamanho da janela de memória (entre 2 e 50 mensagens)."
+                                   validatorMessage="A janela de memória deve estar entre 2 e 50 mensagens."
+                                   style="width:100%">
+                            <f:validateLongRange minimum="2" maximum="50"/>
+                            <p:ajax event="change" listener="#{chatFlowBean.applyMemoryWindow}" update="msgs memorySize"/>
                         </p:spinner>
                     </div>
 
                     <div class="toolbar-actions">
-                        <p:commandButton value="Carregar Modelos" icon="pi pi-refresh"
+                        <p:commandButton id="refreshModelsBtn" value="Carregar Modelos" icon="pi pi-refresh"
+                                         process="@this ollamaIp"
                                          actionListener="#{chatFlowBean.refreshModels}"
-                                         update="modelSelect msgs statusPill"/>
+                                         update="modelSelect msgs statusPill flowSection"/>
                         <p:commandButton value="Limpar" icon="pi pi-trash" styleClass="ui-button-secondary ui-button-outlined"
                                          actionListener="#{chatFlowBean.clearConversation}"
                                          oncomplete="PF('streamPoll').stop()"
@@ -78,6 +93,7 @@
             <!-- Painel de conversação em streaming -->
             <p:panel id="chatSection" header="Chat em Streaming" styleClass="chat-panel">
                 <h:panelGroup id="chatBox" layout="block" styleClass="chat-transcript">
+                    <f:passThroughAttribute name="aria-live" value="polite"/>
                     <h:panelGroup rendered="#{empty chatFlowBean.transcript}" layout="block" styleClass="chat-empty">
                         <i class="pi pi-comments chat-empty-icon"/>
                         <div>Envie uma mensagem abaixo para iniciar o streaming com o Ollama e acompanhar o FlowChart ao vivo.</div>
@@ -86,7 +102,7 @@
                     <ui:repeat value="#{chatFlowBean.transcript}" var="msg">
                         <div class="msg-row #{msg.role()}">
                             <div class="msg-meta">
-                                <span class="msg-role">#{msg.role() eq 'user' ? 'Você' : (empty chatFlowBean.selectedModel ? 'Assistente' : chatFlowBean.selectedModel)}</span>
+                                <span class="msg-role">#{msg.displayAuthor()}</span>
                             </div>
                             <div class="msg-body">#{empty msg.content() ? 'Gerando resposta...' : msg.content()}</div>
                         </div>
@@ -95,14 +111,14 @@
 
                 <div class="prompt-row">
                     <p:inputTextarea id="promptBox" value="#{chatFlowBean.promptInput}" rows="2" autoResize="true"
-                                     placeholder="Digite sua mensagem..." style="flex:1"/>
+                                     onkeydown="handlePromptKeydown(event)"
+                                     placeholder="Digite sua mensagem... (Ctrl+Enter para enviar)" style="flex:1"/>
                     <h:panelGroup id="promptActions" layout="block" styleClass="prompt-actions">
                         <p:commandButton id="sendBtn" value="#{chatFlowBean.streaming ? 'Gerando...' : 'Enviar'}"
                                          icon="#{chatFlowBean.streaming ? 'pi pi-spin pi-spinner' : 'pi pi-send'}"
                                          disabled="#{chatFlowBean.streaming}"
                                          actionListener="#{chatFlowBean.sendPrompt}"
-                                         onstart="PF('streamPoll').start()"
-                                         oncomplete="scrollChatToBottom()"
+                                         oncomplete="if (args &amp;&amp; args.streamingStarted) { PF('streamPoll').start(); } scrollChatToBottom()"
                                          update="chatBox flowSection msgs promptBox promptActions statusPill"/>
                         <p:commandButton id="stopBtn" value="Parar" icon="pi pi-stop-circle"
                                          styleClass="ui-button-danger"
@@ -140,7 +156,13 @@
                         </span>
                     </div>
 
-                    <div class="context-bar-track" title="Usado: #{chatFlowBean.flowContextUsedPercentLabel} | Restante: #{chatFlowBean.flowContextRemainingPercentLabel}">
+                    <div class="context-bar-track"
+                         role="progressbar"
+                         aria-label="Percentual de contexto utilizado"
+                         aria-valuemin="0"
+                         aria-valuemax="100"
+                         aria-valuenow="#{chatFlowBean.flowContextUsedPercentInt}"
+                         title="Usado: #{chatFlowBean.flowContextUsedPercentLabel} | Restante: #{chatFlowBean.flowContextRemainingPercentLabel}">
                         <div class="context-bar-used #{chatFlowBean.flowContextUsed > 0 ? 'has-usage' : ''}"
                              style="width: #{chatFlowBean.flowContextUsedPercentCss}%"/>
                     </div>
@@ -159,6 +181,7 @@
                     <span><i class="legend-dot idle"/> Aguardando</span>
                     <span><i class="legend-dot active"/> Em execução</span>
                     <span><i class="legend-dot done"/> Concluído</span>
+                    <span><i class="legend-dot cancelled"/> Interrompido</span>
                     <span><i class="legend-dot error"/> Erro</span>
                     <span class="legend-tip"><i class="pi pi-arrows-alt"/> Dica: você pode arrastar os nós do fluxograma</span>
                 </div>

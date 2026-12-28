@@ -300,6 +300,7 @@ body {
 .legend-dot.idle { background: #94a3b8; }
 .legend-dot.active { background: #0284c7; }
 .legend-dot.done { background: #16a34a; }
+.legend-dot.cancelled { background: #d97706; }
 .legend-dot.error { background: #dc2626; }
 
 .legend-tip {
@@ -426,6 +427,16 @@ body {
 .ui-diagram-element.node-active .node-badge {
     background: #bae6fd;
     color: #0369a1;
+}
+
+.ui-diagram-element.node-cancelled {
+    background: #fffbeb;
+    border-color: #d97706;
+    color: #78350f;
+}
+.ui-diagram-element.node-cancelled .node-badge {
+    background: #fde68a;
+    color: #92400e;
 }
 
 .ui-diagram-element.node-error {

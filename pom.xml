@@ -19,10 +19,20 @@
         <mojarra.version>4.1.1</mojarra.version>
         <weld.version>6.0.0.Final</weld.version>
         <cargo.version>1.10.30</cargo.version>
+        <tomcat.version>11.0.30</tomcat.version>
         <primefaces.version>16.0.6</primefaces.version>
         <langchain4j.version>1.25.0</langchain4j.version>
         <jackson.version>2.18.2</jackson.version>
         <junit.version>5.11.4</junit.version>
+        <mockito.version>5.25.0</mockito.version>
+        <jacoco.version>0.8.16</jacoco.version>
+        <surefire.version>3.5.2</surefire.version>
+        <argLine/>
+        <cargo.port>8080</cargo.port>
+        <it.tomcat.port>18080</it.tomcat.port>
+        <it.tomcat.rmi.port>18205</it.tomcat.rmi.port>
+        <it.tomcat.ajp.port>18009</it.tomcat.ajp.port>
+        <tomcat.home>${project.build.directory}/apache-tomcat-${tomcat.version}</tomcat.home>
     </properties>
 
     <dependencies>
@@ -65,18 +75,32 @@
             <version>${langchain4j.version}</version>
         </dependency>
 
-        <!-- Jackson para parsear /api/tags do Ollama -->
+        <!-- Jackson para parsear /api/tags e /api/show do Ollama -->
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>
             <version>${jackson.version}</version>
         </dependency>
 
-        <!-- JUnit 5 para testes unitários -->
+        <!-- JUnit 5 para testes unitários e de integração -->
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
             <version>${junit.version}</version>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- Mockito 5 para dublês em testes unitários (compatível com Java 25) -->
+        <dependency>
+            <groupId>org.mockito</groupId>
+            <artifactId>mockito-core</artifactId>
+            <version>${mockito.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.mockito</groupId>
+            <artifactId>mockito-junit-jupiter</artifactId>
+            <version>${mockito.version}</version>
             <scope>test</scope>
         </dependency>
     </dependencies>
@@ -84,6 +108,16 @@
     <build>
         <finalName>lc4j-primefaces-chat-ollama</finalName>
         <plugins>
+            <!-- Compilador Java 25 com versão fixada para builds reprodutíveis -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.14.0</version>
+                <configuration>
+                    <release>${maven.compiler.release}</release>
+                </configuration>
+            </plugin>
+
             <!-- Plugin WAR configurado para não exigir web.xml obrigatório -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -93,13 +127,86 @@
                     <failOnMissingWebXml>false</failOnMissingWebXml>
                 </configuration>
             </plugin>
-            <!-- Plugin Surefire para execução de testes JUnit 5 -->
+
+            <!-- JaCoCo para medição de cobertura de testes unitários e de integração em Java 25 -->
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>${jacoco.version}</version>
+                <executions>
+                    <execution>
+                        <id>prepare-unit-agent</id>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>prepare-it-agent</id>
+                        <goals>
+                            <goal>prepare-agent-integration</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>report-unit</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>report-integration</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>report-integration</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <!-- Plugin Surefire para execução de testes unitários (*Test) -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
-                <version>3.5.2</version>
+                <version>${surefire.version}</version>
+                <configuration>
+                    <argLine>@{argLine} -XX:+EnableDynamicAgentLoading</argLine>
+                </configuration>
             </plugin>
-            <!-- Cargo Maven 3 Plugin para rodar o WAR em Tomcat 11 embarcado na porta 8080 -->
+
+            <!-- Plugin Failsafe para execução de testes de integração (*IT) -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-failsafe-plugin</artifactId>
+                <version>${surefire.version}</version>
+                <configuration>
+                    <argLine>@{argLine} -XX:+EnableDynamicAgentLoading</argLine>
+                    <systemPropertyVariables>
+                        <it.base.url>${it.base.url}</it.base.url>
+                    </systemPropertyVariables>
+                </configuration>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>integration-test</goal>
+                            <goal>verify</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <!-- Plugin Javadoc para validar documentação das classes e métodos -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-javadoc-plugin</artifactId>
+                <version>3.11.2</version>
+                <configuration>
+                    <source>${maven.compiler.release}</source>
+                    <doclint>all</doclint>
+                    <failOnError>true</failOnError>
+                </configuration>
+            </plugin>
+
+            <!-- Cargo Maven 3 Plugin para rodar o WAR em Tomcat 11 embarcado (padrão na porta 8080) -->
             <plugin>
                 <groupId>org.codehaus.cargo</groupId>
                 <artifactId>cargo-maven3-plugin</artifactId>
@@ -111,7 +218,7 @@
                     </container>
                     <configuration>
                         <properties>
-                            <cargo.servlet.port>8080</cargo.servlet.port>
+                            <cargo.servlet.port>${cargo.port}</cargo.servlet.port>
                         </properties>
                     </configuration>
                     <deployables>
@@ -128,4 +235,119 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!-- Profile para testes de integração web no Tomcat 11 embarcado via Cargo -->
+        <profile>
+            <id>tomcat-embedded-it</id>
+            <properties>
+                <it.base.url>http://localhost:${it.tomcat.port}/lc4j-primefaces-chat-ollama</it.base.url>
+            </properties>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.codehaus.cargo</groupId>
+                        <artifactId>cargo-maven3-plugin</artifactId>
+                        <version>${cargo.version}</version>
+                        <configuration>
+                            <container>
+                                <containerId>tomcat11x</containerId>
+                                <type>embedded</type>
+                            </container>
+                            <configuration>
+                                <properties>
+                                    <cargo.servlet.port>${it.tomcat.port}</cargo.servlet.port>
+                                </properties>
+                            </configuration>
+                            <deployables>
+                                <deployable>
+                                    <groupId>${project.groupId}</groupId>
+                                    <artifactId>${project.artifactId}</artifactId>
+                                    <type>war</type>
+                                    <properties>
+                                        <context>lc4j-primefaces-chat-ollama</context>
+                                    </properties>
+                                </deployable>
+                            </deployables>
+                        </configuration>
+                        <executions>
+                            <execution>
+                                <id>start-tomcat-embedded</id>
+                                <phase>pre-integration-test</phase>
+                                <goals>
+                                    <goal>start</goal>
+                                </goals>
+                            </execution>
+                            <execution>
+                                <id>stop-tomcat-embedded</id>
+                                <phase>post-integration-test</phase>
+                                <goals>
+                                    <goal>stop</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+
+        <!-- Profile para testes de integração web em Tomcat 11 externo (instalado via -Dtomcat.home=...) -->
+        <profile>
+            <id>tomcat-external-it</id>
+            <properties>
+                <it.base.url>http://localhost:${it.tomcat.port}/lc4j-primefaces-chat-ollama</it.base.url>
+            </properties>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.codehaus.cargo</groupId>
+                        <artifactId>cargo-maven3-plugin</artifactId>
+                        <version>${cargo.version}</version>
+                        <configuration>
+                            <container>
+                                <containerId>tomcat11x</containerId>
+                                <type>installed</type>
+                                <home>${tomcat.home}</home>
+                            </container>
+                            <configuration>
+                                <type>standalone</type>
+                                <home>${project.build.directory}/cargo/tomcat11-external</home>
+                                <properties>
+                                    <cargo.servlet.port>${it.tomcat.port}</cargo.servlet.port>
+                                    <cargo.rmi.port>${it.tomcat.rmi.port}</cargo.rmi.port>
+                                    <cargo.tomcat.ajp.port>${it.tomcat.ajp.port}</cargo.tomcat.ajp.port>
+                                </properties>
+                            </configuration>
+                            <deployables>
+                                <deployable>
+                                    <groupId>${project.groupId}</groupId>
+                                    <artifactId>${project.artifactId}</artifactId>
+                                    <type>war</type>
+                                    <properties>
+                                        <context>lc4j-primefaces-chat-ollama</context>
+                                    </properties>
+                                </deployable>
+                            </deployables>
+                        </configuration>
+                        <executions>
+                            <execution>
+                                <id>start-tomcat-external</id>
+                                <phase>pre-integration-test</phase>
+                                <goals>
+                                    <goal>start</goal>
+                                </goals>
+                            </execution>
+                            <execution>
+                                <id>stop-tomcat-external</id>
+                                <phase>post-integration-test</phase>
+                                <goals>
+                                    <goal>stop</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>
